@@ -1,4 +1,4 @@
-This tutorial walks you through how to interact with CKAN Timeseries API and how to use Node-RED to create a simple application using the API.
+This tutorial walks you through how to interact with CKAN Timeseries API.
 
 #CKAN Timeseries API
 
@@ -101,80 +101,3 @@ last 2000m,1d,3s
 ```
 
 The API will calculate the time in ISO8601 format from this custom format by substracting the provided amount of time from the current time in UTC timezone.
-
-# Interacting with CKAN Timeseries using Node-RED
-
-<fred.sensetecnic.com>
-
-## A flow that collect data from one source and push to CKAN datastore via Timeseries API.
-
-![](https://snag.gy/Su7fBj.jpg)
-
-The data in this example is locations of all idle EVO Cars from EVO Car Share program in BC Vancouver, Canada.
-
-It periodically fetch data from EVO API during the day time period and write data to CKAN using Timeseries' upsert API.
-
-Here is the content of the "Post data":
-
-```
-msg.payload = {
-  "resource_id": "<resource id>",
-  "records": cars,
-  "method":"insert"
-};
-```
-
-Basically it craft a payload for the Upsert API.
-
-CKAN Auth holds the headers requirement:
-
-```
-msg.headers = {
-    "Authorization": "<CKAN user token>",
-    "Content-Type": "application/json"
-}
-return msg;
-```
-
-And upsert http node is a POST http to the Upsert API endpoint.
-
-## A flow that make use of the data from CKAN Timeseries
-
-![](https://snag.gy/qhTNfz.jpg)
-
-This flow provides a web interface for client that displays a map where EVO Cars are nailed in clusters. It uses two WebSocket nodes to send data (lower right corner) and receive commands (lower left corner) to and from the web interface. 
-
-There are two commands can be sent from the web interface: get all the data in the last 2 minutes and get all data in the last 1 days. The first command is used to display up to date location of all EVO cars on the map. The second command asks the server to query data from the last 1 days to be displayed as an animated map to show how locations of cars were changed. 
-
-Outputs of the "Last day" node is an array of queries to CKAN Timeseries API that search for data from the last two days. The queries are crafted so that they only query for a window of 2 minutes, once per hour.
-
-"Last day" node:
-
-```javascript
-var fromtime = 24*60;// last 24 h
-// create a list of queries that have fromtime and to time shifting by 1h
-var msgList = []
-
-while (fromtime > 60){
-    var aMsg = {
-        resource_id: "<resource id>", 
-        limit: 700,
-        fromtime: 'last ' + fromtime + 'm',
-        totime: 'last ' + (fromtime - 2) + 'm'
-    }
-    msgList.push({payload: aMsg})
-    fromtime = fromtime - 60// advancing to the next hour
-}
-return [msgList];
-```
-The first subflow, "GET /" serves the web interface. This "GET /" node also trigger a search query on CKAN Timeseries API to get all the data in the last 2 minutes in order to be displayed on the map. These data will be communicated to the web page via the WebSocket node on the lower right corner.
-
-![](https://snag.gy/sM6R8i.jpg)
-
-The second subflow carries out a search from Timeseries API
-
-![](https://snag.gy/yJI3F4.jpg)
-
-The web interface looks like this:
-
-![](https://snag.gy/54u1i8.jpg)
